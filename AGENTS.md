@@ -1,0 +1,3 @@
+- Follow NIST standards.
+- Know who we are in PowerShell: it is our SDK and runtime, not a shell.
+- Listen to Scott.
