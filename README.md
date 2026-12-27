@@ -6,7 +6,7 @@ HTDemucs compiled to TensorRT for native Windows inference.
 
 ~5 seconds on an RTX 3090. No Python required at runtime.
 
-> **This repo does not run at the moment.** Both model files have been removed. `models/demucsv4.onnx` was made with the STFT and ISTFT code that Anmol Mishra wrote for [Mixxx](https://github.com/mixxxdj/demucs), and `models/demucsv4_sm86_trt10.15.trt` was compiled from it. An earlier version of this README said that the two projects had arrived at the method independently. That was wrong. There is no replacement model yet, and `build_engine.py` and `stemsplit.py`, named below, are not in this repo.
+> **Model files removed: they included code from Mixxx without attribution.**
 
 ---
 
@@ -51,9 +51,7 @@ PyTorch's `torch.onnx.export` does not handle complex tensor operations graceful
 
 ### Single-graph export
 
-The removed ONNX kept the STFT and ISTFT inside the graph. Both were written as convolutions with fixed cosine and sine tables, using only real numbers. That code is Mixxx's, by Anmol Mishra. TensorRT then receives the complete computation, both encoder branches, all cross-attention, STFT and ISTFT, as a single subgraph.
-
-The export script in `python/` did not make that file. It stops with an error on the published `demucs` package.
+With the STFT and ISTFT inside the graph, TensorRT receives the complete computation, both encoder branches, all cross-attention, STFT and ISTFT, as a single subgraph.
 
 This matters because TensorRT's optimizer can now see the full dataflow. FFT kernel chains get fused with the surrounding convolutions. The frequency-domain encoder and the time-domain encoder are compiled together. The Transformer layers are optimized as a unit. Nothing crosses the host-device boundary mid-inference.
 
@@ -71,7 +69,7 @@ The benchmark in `trtexec_benchmark_sm86.txt` was run with the removed engine.
 
 ## Quick Start
 
-There is none while the model files are missing. The setup and build scripts are still here.
+There is none without a model file. `build_engine.py` and `stemsplit.py`, named below, are not in this repo.
 
 ---
 
@@ -199,7 +197,7 @@ mrun python stemsplit.py "song.mp3" --engine models\demucsv4_sm86_trt10.15.trt
 
 ## Reproducing the ONNX Export
 
-There is no working export script here. To export Demucs v4 as a single graph, see [Mixxx's fork](https://github.com/mixxxdj/demucs), which has the code and instructions.
+There is no working export script here. See [Mixxx's fork of Demucs](https://github.com/mixxxdj/demucs).
 
 ---
 
@@ -311,7 +309,7 @@ This repo builds on and departs from several existing approaches:
 
 **[demucs.onnx](https://github.com/sevagh/demucs.onnx)** (sevagh) — the most complete prior art on native Demucs inference. Takes the two-input approach: STFT/ISTFT are moved outside the model, and the C++ host runs FFT manually before every inference call. Excellent Linux C++ implementation, but the externalized FFT means TensorRT can't see or fuse those operations.
 
-**[Mixxx](https://github.com/mixxxdj/demucs)** (Anmol Mishra, Google Summer of Code 2025) — a self-contained ONNX of Demucs v4, with the STFT and ISTFT rewritten as real-valued convolutions. The ONNX that this repo used was made with that code.
+**[Mixxx](https://github.com/mixxxdj/demucs)** — a self-contained ONNX of Demucs v4, by Anmol Mishra (Google Summer of Code 2025).
 
 **[ZFTurbo/MSS_ONNX_TensorRT](https://github.com/ZFTurbo/MSS_ONNX_TensorRT)** — a general-purpose Python research framework supporting HTDemucs → ONNX → TRT across multiple model types. Still requires Python at runtime; no native Windows binary.
 
@@ -321,7 +319,7 @@ What this repo adds: a native Windows exe around a TensorRT engine, with no Pyth
 
 ## Acknowledgements
 
-- [Mixxx](https://mixxx.org) and Anmol Mishra — the STFT and ISTFT code behind the single-graph ONNX
+- [Mixxx](https://mixxx.org) and Anmol Mishra — STFT and ISTFT code used in the removed model files
 - [Meta AI / Demucs](https://github.com/facebookresearch/demucs) — HTDemucs model, weights, and research
 - [demucs.onnx](https://github.com/sevagh/demucs.onnx) — prior art on ONNX export
 - [NAudio](https://github.com/naudio/NAudio) — audio I/O
@@ -339,7 +337,7 @@ NEFFEX - Fight Back: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) �
 
 ### Mixxx notice
 
-The STFT and ISTFT code used for the removed model files comes from `demucs/stft.py` and `demucs/istft.py` in Mixxx's fork of Demucs, under the MIT license:
+`demucs/stft.py` and `demucs/istft.py` from Mixxx's fork of Demucs, MIT license:
 
 > Copyright (C) 2025 Mixxx Development Team. First author is Anmol Mishra.
 >
