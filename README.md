@@ -65,6 +65,8 @@ With the complete graph visible, TensorRT compiles the model to FP16 using Tenso
 
 None are included. The app needs a TensorRT engine for a model that takes one waveform `[1, 2, 343980]` and returns six stems `[1, 6, 2, 343980]`.
 
+The benchmark in `trtexec_benchmark_sm86.txt` was run with the removed engine.
+
 ---
 
 ## Quick Start
