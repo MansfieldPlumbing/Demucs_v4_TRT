@@ -1,12 +1,12 @@
 # Demucs v4 TRT
 
-HTDemucs compiled to TensorRT for native Windows inference.
+HTDemucs as a single-graph ONNX, compiled to TensorRT for native Windows inference.
 
 `drums` · `bass` · `other` · `vocals` · `guitar` · `piano`
 
 ~5 seconds on an RTX 3090. No Python required at runtime.
 
-> **Model files removed: they included code from Mixxx without attribution.**
+> **Credit:** The ONNX model contains the ONNX-compatible STFT and ISTFT that Anmol Mishra wrote for [Mixxx's fork of Demucs](https://github.com/mixxxdj/demucs) (Google Summer of Code 2025, MIT license), and the TensorRT engine was compiled from it. An earlier version of this README wrongly said that the two projects had arrived at it independently. The license notice is [below](#mixxx-notice) and in [`models/NOTICE`](models/NOTICE).
 
 ---
 
@@ -22,7 +22,7 @@ The 6-stem variant (`htdemucs_6s`) extends the standard 4-stem separation (drums
 - Dual-path hybrid architecture (time domain + frequency domain, cross-attending)
 - Transformer Encoder at the bottleneck — full self-attention across the chunk
 - 6-stem output: drums, bass, other, vocals, guitar, piano
-- Trained on a large internal dataset; weights released under the Meta AI license
+- Trained on a large internal dataset; the license of the weights is [not settled](#license)
 - Reference implementation: [github.com/facebookresearch/demucs](https://github.com/facebookresearch/demucs)
 
 ---
@@ -53,7 +53,7 @@ PyTorch's `torch.onnx.export` does not handle complex tensor operations graceful
 
 With the STFT and ISTFT inside the graph, TensorRT receives the complete computation, both encoder branches, all cross-attention, STFT and ISTFT, as a single subgraph.
 
-This matters because TensorRT's optimizer can now see the full dataflow. FFT kernel chains get fused with the surrounding convolutions. The frequency-domain encoder and the time-domain encoder are compiled together. The Transformer layers are optimized as a unit. Nothing crosses the host-device boundary mid-inference.
+This matters because TensorRT's optimizer can now see the full dataflow. The STFT and ISTFT, which are convolutions in this graph, can be fused with the layers around them. The frequency-domain encoder and the time-domain encoder are compiled together. The Transformer layers are optimized as a unit. Nothing crosses the host-device boundary mid-inference.
 
 ### TensorRT FP16 compilation
 
@@ -61,15 +61,35 @@ With the complete graph visible, TensorRT compiles the model to FP16 using Tenso
 
 ### Model files
 
-None are included. The app needs a TensorRT engine for a model that takes one waveform `[1, 2, 343980]` and returns six stems `[1, 6, 2, 343980]`.
+| File | What it is |
+|---|---|
+| `models/demucsv4.onnx` | `htdemucs_6s` as one graph, STFT and ISTFT included. Takes one waveform `[1, 2, 343980]`, returns six stems `[1, 6, 2, 343980]`. 246 MB |
+| `models/demucsv4_sm86_trt10.15.trt` | TensorRT 10.15 FP16 engine for RTX 30-series (sm86), compiled from that ONNX. 165 MB |
 
-The benchmark in `trtexec_benchmark_sm86.txt` was run with the removed engine.
+Both are stored with Git LFS, and both are also on [Hugging Face](https://huggingface.co/MansfieldPlumbing/Demucs_v4_TRT). The benchmark in `trtexec_benchmark_sm86.txt` was run with this engine.
+
+`python/export_demucs_v4_pytorch_onnx.py` did not make the ONNX, and it stops with an error on the published `demucs` package. For a working export, see [Mixxx's fork](https://github.com/mixxxdj/demucs).
 
 ---
 
 ## Quick Start
 
-There is none without a model file. `build_engine.py` and `stemsplit.py`, named below, are not in this repo.
+### RTX 3090 / 3080 / 3070 / 3060 Ti (sm86)
+
+The engine is included. The app has to be built once, and Git LFS has to be installed so that the clone gets the model files.
+
+```powershell
+git clone https://github.com/MansfieldPlumbing/Demucs_v4_TRT
+cd Demucs_v4_TRT
+.\launch.bat          # then [2] Preflight, [3] Install dependencies, [5] Build
+.\Demucs_v4_TRT.exe "song.mp3"
+```
+
+Stems land in `.\stems\<song name>\`.
+
+### Other NVIDIA GPUs
+
+You need a TensorRT engine compiled for your GPU from `models/demucsv4.onnx`. `build_engine.py` and `stemsplit.py`, named below, are not in this repo.
 
 ---
 
@@ -100,7 +120,7 @@ TRT engines are compiled per GPU architecture. `build_engine.py` auto-detects yo
 | Architecture | Cards | Notes |
 |---|---|---|
 | sm89 | RTX 4090, 4080, 4070 Ti | Build with `build_engine.py` |
-| sm86 | RTX 3090, 3080, 3070, 3060 Ti | Pre-built engine removed |
+| sm86 | RTX 3090, 3080, 3070, 3060 Ti | ✅ Pre-built engine included |
 | sm80 | A100, A6000 | Build with `build_engine.py` |
 | sm75 | RTX 2080, 2070, 2060, T4 | Build with `build_engine.py` |
 | sm70 | Tesla V100 | Build with `build_engine.py` |
@@ -125,7 +145,7 @@ winget install Microsoft.PowerShell
 
 ### Runtime
 
-A TensorRT engine for your GPU. None is included.
+A TensorRT engine for your GPU. The one for RTX 30-series is in `models/`.
 
 ### Build dependencies (source builds only)
 
@@ -197,7 +217,7 @@ mrun python stemsplit.py "song.mp3" --engine models\demucsv4_sm86_trt10.15.trt
 
 ## Reproducing the ONNX Export
 
-There is no working export script here. See [Mixxx's fork of Demucs](https://github.com/mixxxdj/demucs).
+The ONNX can't be reproduced from this repo, because the export script here does not run. See [Mixxx's fork of Demucs](https://github.com/mixxxdj/demucs).
 
 ---
 
@@ -245,8 +265,9 @@ launch.bat                      MOTW-immune first-run bootstrap — double-click
 setup.ps1                       Root orchestrator — opt-in menu, discovers paths, delegates
 
 models/
-  .gitkeep                      Keeps folder tracked; contents are git-ignored
-  (empty)                       The model files were removed, see the top of this page
+  demucsv4.onnx                 Single-graph ONNX, with Mixxx's STFT and ISTFT (Git LFS)
+  demucsv4_sm86_trt10.15.trt    Engine for RTX 30-series, compiled from it (Git LFS)
+  NOTICE                        Credit and license notice for both files
 
 samples/
   NEFFEX - Fight Back.mp3       Reference track (CC BY 3.0) — used for dev and demo
@@ -262,7 +283,6 @@ src/
   demucs_v4_trt.cpp             C++ TRT bridge → demucs_v4_trt.dll
   Program.cs                    C# host: audio I/O, normalization, chunking, overlap-add
   Demucs_v4_TRT.csproj          .NET 9 self-contained single-file publish
-
 
 python/
   export_demucs_v4_pytorch_onnx.py   Export attempt, does not run on the published demucs package
@@ -309,7 +329,7 @@ This repo builds on and departs from several existing approaches:
 
 **[demucs.onnx](https://github.com/sevagh/demucs.onnx)** (sevagh) — the most complete prior art on native Demucs inference. Takes the two-input approach: STFT/ISTFT are moved outside the model, and the C++ host runs FFT manually before every inference call. Excellent Linux C++ implementation, but the externalized FFT means TensorRT can't see or fuse those operations.
 
-**[Mixxx](https://github.com/mixxxdj/demucs)** — a self-contained ONNX of Demucs v4, by Anmol Mishra (Google Summer of Code 2025).
+**[Mixxx](https://github.com/mixxxdj/demucs)** — a self-contained ONNX of Demucs v4, by Anmol Mishra (Google Summer of Code 2025). Its STFT and ISTFT are the ones in this repo's ONNX.
 
 **[ZFTurbo/MSS_ONNX_TensorRT](https://github.com/ZFTurbo/MSS_ONNX_TensorRT)** — a general-purpose Python research framework supporting HTDemucs → ONNX → TRT across multiple model types. Still requires Python at runtime; no native Windows binary.
 
@@ -319,7 +339,7 @@ What this repo adds: a native Windows exe around a TensorRT engine, with no Pyth
 
 ## Acknowledgements
 
-- [Mixxx](https://mixxx.org) and Anmol Mishra — STFT and ISTFT code used in the removed model files
+- [Mixxx](https://mixxx.org) and Anmol Mishra — the STFT and ISTFT inside the ONNX model
 - [Meta AI / Demucs](https://github.com/facebookresearch/demucs) — HTDemucs model, weights, and research
 - [demucs.onnx](https://github.com/sevagh/demucs.onnx) — prior art on ONNX export
 - [NAudio](https://github.com/naudio/NAudio) — audio I/O
@@ -331,9 +351,12 @@ What this repo adds: a native Windows exe around a TensorRT engine, with no Pyth
 
 ## License
 
-Code and tooling: MIT
-HTDemucs model weights: [Meta AI license](https://github.com/facebookresearch/demucs/blob/main/LICENSE)
-NEFFEX - Fight Back: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — credit NEFFEX
+- Code and tooling: MIT
+- STFT and ISTFT inside the model files: MIT, from Mixxx, notice below
+- Weights: Meta's `htdemucs_6s` weights have no settled license.
+  - Confirmed: Demucs's author [writes](https://github.com/adefossez/demucs#license) that the license of the weights is not clear, and that this six-stem model was trained only on Meta's internal dataset.
+  - Likely, not confirmed: CC BY-NC, which is how the author reads it. Treat the weights, and both model files, as non-commercial.
+- NEFFEX - Fight Back: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — credit NEFFEX
 
 ### Mixxx notice
 
